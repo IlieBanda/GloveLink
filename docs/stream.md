@@ -1,31 +1,31 @@
-# Настройка потока
+# Stream settings
 
 [GloveLink](../README.md) / USB
 
-| Профиль | На глаз | Кадров/с | Цель, Мбит/с |
+| Preset | Per eye | FPS | Target Mbps |
 |---|---:|---:|---:|
-| Эконом | 1024 × 1024 | 45 | 15 |
-| Баланс | 1280 × 1280 | 60 | 50 |
+| Economy | 1024 × 1024 | 45 | 15 |
+| Balanced | 1280 × 1280 | 60 | 50 |
 | 90 FPS | 1280 × 1280 | 90 | 80 |
-| Экспериментальный HEVC | 1600 × 1600 | 90 | 150 |
+| Experimental HEVC | 1600 × 1600 | 90 | 150 |
 
-Выберите **Баланс** и пройдите один и тот же участок с плавным поворотом головы и резким поворотом стиком. Меняйте по одному параметру. Максимумы ползунков составляют 300 Мбит/с для HEVC и 500 Мбит/с для H.264. Устойчивая скорость зависит от сцены, кабеля и декодера.
+Start with **Balanced**. Repeat the same route with a smooth head turn and a snap turn. Change one setting at a time. The sliders reach 300 Mbps for HEVC and 500 Mbps for H.264. Sustainable throughput depends on the scene, cable and decoder.
 
-## Что показывает счётчик
+## Reading the overlay
 
-- **Игра** считает стереопары, переданные из OpenVR.
-- **Видео** считает обновления видеотекстуры на Quest. При 45 FPS и 90 Гц один кадр может использоваться несколько раз.
-- **Гц** показывает частоту, прочитанную через OpenXR. Прочерк означает отсутствие свежего подтверждения.
-- **Мбит/с** измеряет объём закодированных данных за последний интервал. В простой сцене он может быть значительно ниже заданного предела.
-- **мс** в зеркале показывает задержку декодера. В отчёте «Поза → текстура» дополнительно учитывает путь от отправки позы до обновления текстуры, без финальной композиции и вывода на панель.
+- **Game** counts stereo pairs submitted by OpenVR.
+- **Video** counts fresh video textures on Quest. At 45 FPS on a 90 Hz display, the headset may use one frame twice.
+- **Hz** comes from OpenXR. A dash means the headset has yet to confirm a current reading.
+- **Mbps** measures encoded data over the latest interval. A simple scene can use much less than the target.
+- **ms** in the mirror measures decoder latency. The pose-to-texture report covers the interval from sending a pose to updating the texture, excluding final composition and display scanout.
 
-Автоматический выбор предпочитает частоту потока, затем удвоенную частоту, затем ближайший доступный режим выше цели. Если все режимы ниже цели, выбирается самый высокий из них. Ручной выбор неподдерживаемой частоты отображается в отчёте.
+Auto prefers a matching refresh rate, then double the stream rate, then the nearest higher supported rate. If all available rates are lower, it picks the highest. The report flags unsupported manual choices.
 
-## Если что-то пошло не так
+## Troubleshooting
 
-| Симптом | Что проверить |
+| Symptom | Check |
 |---|---|
-| Ожидание позы | Убедитесь, что приложение открыто в шлеме и Ethernet на iPad получил адрес 169.254.x.x. |
-| Видео замирает при повороте | Включите автоматическое снижение битрейта. Проверьте неполные кадры и ошибки UDP. Тест USB измеряет передачу без декодирования. |
-| Цвет отличается от зеркала | Сравните sRGB и режим «Как в 0.5» на одной сцене. |
-| Игра закрылась | Откройте «Журнал запуска Alyx». После проверки библиотек или остановки игры полностью перезапустите приложение перед новой попыткой. |
+| Waiting for poses | Bring GloveLink to the foreground on Quest and check that iPad Ethernet has a 169.254.x.x address. |
+| Freezes on snap turns | Enable adaptive bitrate. Check incomplete frames and UDP errors. The USB test measures transport without decoding. |
+| Colors differ from the mirror | Compare sRGB and the legacy 0.5 mode in the same scene. |
+| Game exits | Open the Alyx launch log. Fully restart the app after a library probe or game session before trying again. |

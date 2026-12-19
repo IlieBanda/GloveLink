@@ -1,16 +1,18 @@
-# Архив прототипов
+# Prototype archive
 
-Экспериментальный VR-стриминг с iPad Pro на Quest 3. Шлем передаёт позы глаз и контроллеров. iPad рисует тестовую сцену в Metal и отправляет стереопару через VideoToolbox и UDP. Клиент использует MediaCodec и OpenXR.
+[GloveLink](../README.md) / Early transport tests
 
-| Каталог | Содержимое |
+The original clients stream a synthetic Metal scene. The headset sends eye and controller poses to the iPad, which encodes stereo video with VideoToolbox and sends it over UDP.
+
+| Directory | Purpose |
 |---|---|
-| usb | Прямое соединение USB-C через CDC-NCM, версия 0.2 |
-| wifi | Прототип с ручным вводом IPv4, версия 0.1 |
-| diagnostics | Тесты Metal, Vulkan, HEVC, H.264 и памяти |
+| [usb](../usb) | Direct USB-C connection over CDC-NCM, version 0.2 |
+| [wifi](../wifi) | Manual IPv4 setup, version 0.1 |
+| [diagnostics](../diagnostics) | Metal, Vulkan, HEVC, H.264 and memory tests |
 
-## Прямое подключение
+## USB Ethernet
 
-Проверено на Quest 3 v206 и iPad Pro M5 с iPadOS 27. Команды меняют режим USB и сохраняют адрес usb0. После первой команды дождитесь повторного подключения ADB.
+Tested with Quest 3 v206 and iPad Pro M5 on iPadOS 27. These commands change the Quest USB mode and configure usb0. Wait for ADB to reconnect after the first command.
 
 ```sh
 adb shell svc usb setFunctions ncm
@@ -19,9 +21,9 @@ adb shell cmd ethernet set-ip-configuration usb0 static 169.254.77.2/16
 adb shell svc usb setScreenUnlockedFunctions ncm
 ```
 
-Соедините устройства кабелем USB-C с передачей данных. На iPad дождитесь адреса Ethernet 169.254.x.x или задайте 169.254.77.1 с маской 255.255.0.0 без шлюза. Откройте клиент на шлеме, затем хост на iPad. Разрешите локальную сеть. Порт UDP 48480. Wi-Fi для USB-версии не нужен. Поток не шифруется, используйте доверенную сеть.
+Connect a USB-C data cable. Wait for an iPad Ethernet address in 169.254.x.x or set 169.254.77.1 with subnet mask 255.255.0.0 and no gateway. Open the Quest client first, then the iPad host. Allow local network access. The unencrypted stream uses UDP port 48480 on a trusted direct link. Wi-Fi is optional.
 
-Для возврата к DHCP и стандартному режиму USB на тестовой конфигурации выполните через ADB:
+To restore DHCP and the default USB mode on the test setup, run the following over ADB.
 
 ```sh
 adb shell cmd ethernet set-ip-configuration usb0 dhcp
@@ -29,9 +31,9 @@ adb shell svc usb setScreenUnlockedFunctions
 adb shell svc usb setFunctions
 ```
 
-## Сборка на Mac
+## Building the prototypes
 
-Нужны Xcode с iPhoneOS SDK, Python 3 и zip. Результаты в dist. IPA требуется подписать своим профилем.
+Use Xcode with the iPhoneOS SDK, Python 3 and zip. Sign the IPA in `dist/` with your own profile.
 
 ```sh
 bash build.sh usb
@@ -41,13 +43,6 @@ bash build.sh usb quest
 bash build.sh wifi quest
 ```
 
-Для диагностики распакуйте [MoltenVK iOS 1.4.2](https://github.com/KhronosGroup/MoltenVK/releases/tag/v1.4.2) в diagnostics так, чтобы существовал diagnostics/MoltenVK/MoltenVK/include. Права памяти приведены в dist/Memory.entitlements после сборки диагностики.
+For diagnostics, extract [MoltenVK iOS 1.4.2](https://github.com/KhronosGroup/MoltenVK/releases/tag/v1.4.2) under `diagnostics/` so that `diagnostics/MoltenVK/MoltenVK/include` exists. The build writes memory entitlements to `dist/Memory.entitlements`.
 
-Для APK нужны JDK и следующие каталоги или символьные ссылки внутри usb либо wifi:
-
-- android-15 — Android Build Tools 35.0.0 с aapt2, d8 и apksigner
-- android-35 — Android SDK Platform 35 с android.jar
-- android-ndk-r27c — NDK r27c для macOS
-- xr — распакованный [OpenXR Loader 1.1.54 AAR](https://repo.maven.apache.org/maven2/org/khronos/openxr/openxr_loader_for_android/1.1.54/openxr_loader_for_android-1.1.54.aar)
-
-Обе версии Quest используют один package ID. Скрипт создаёт локальный debug.jks. Для обновления поверх установленной версии нужен тот же ключ. Ключи и готовые сборки исключены из Git.
+For Android, use the [Quest dependencies](build.md#quest-3) under `usb/` or `wifi/`. Both clients share a package ID. Keep the same signing key for updates.

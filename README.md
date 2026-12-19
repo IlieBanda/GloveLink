@@ -1,32 +1,32 @@
 <div align="center">
-  <img src="ipad/Icon167.png" width="88" alt="">
+  <img src="ipad/Icon167.png" width="80" alt="">
   <h1>GloveLink</h1>
-  <p><strong>Half-Life: Alyx на iPad Pro и Quest 3 через один кабель USB-C</strong></p>
-  <p><a href="#первый-сеанс">Первый сеанс</a> · <a href="docs/build.md">Сборка</a> · <a href="docs/stream.md">Настройка потока</a> · <a href="CHANGELOG.md">Версии</a></p>
+  <p>Half-Life: Alyx on iPad Pro and Quest 3 over a single USB-C cable.</p>
+  <p><a href="#first-session">First session</a> · <a href="docs/build.md">Build</a> · <a href="docs/stream.md">Streaming</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="#credits">Credits</a></p>
 </div>
 
-![Путь видео и управления между iPad Pro и Quest 3](docs/link.svg)
+GloveLink runs the game on an iPad. A Quest 3 sends head and controller poses over USB Ethernet and receives stereo video in return. The iPad can show a live view from the left eye. A Mac prepares the build and can stay disconnected during play.
 
-Игру запускает iPad. Quest 3 показывает стереопару и передаёт движения головы, рук и нажатия кнопок. На экране планшета можно наблюдать за игрой от первого лица. После подготовки сборки Mac для игры не нужен.
+**0.9 · Experimental.** The opening balcony, locomotion, Touch controls and spectator view worked on an M5 iPad Pro with 12 GB of memory and a Quest 3 in 0.6.2. The 0.9 refresh-rate logic passed software tests. Physical display switching, sustained 90 FPS and a full playthrough remain unverified.
 
-**0.9 · экспериментальная версия.** На iPad Pro M5 с 12 ГБ памяти и Quest 3 в версии 0.6.2 проверены первая карта, перемещение, контроллеры Touch и зеркало. Переключение частоты дисплея в 0.9 пока проверено на стенде. Полное прохождение и стабильные 90 FPS не подтверждены.
+## First session
 
-## Первый сеанс
+1. Install [matching builds](docs/build.md). Sign in to Steam with an account that owns Alyx, download the game on the iPad and verify the files.
+2. [Configure USB Ethernet](docs/prototypes.md#usb-ethernet), connect a USB-C data cable and open GloveLink on Quest.
+3. On the iPad, open the USB launch panel and run the USB test. Check the received bitrate and packet loss.
+4. Start with **Balanced**, **Auto** refresh and the regular game menu. Put on the headset so the client can send poses. Choose **First map** to go straight to the balcony.
 
-1. Установите [парные сборки](docs/build.md) и войдите в Steam с аккаунтом, которому принадлежит Alyx. Загрузите игровые данные на iPad и нажмите **Проверить файлы**.
-2. [Настройте USB Ethernet](docs/prototypes.md#прямое-подключение) и соедините устройства кабелем с передачей данных. Откройте GloveLink на Quest.
-3. На iPad выберите **Запустить Alyx по USB → Тест USB**. Проверьте столбец «Принято» и потери.
-4. Начните с профиля **Баланс**, частоты **Авто** и обычного запуска. Наденьте шлем, чтобы клиент начал передавать позы. Для быстрой проверки балкона выберите **Первая карта**.
+Keep the same signing team and bundle identifier when updating. Deleting the iPad app also deletes its local game files and saves. Steam Cloud sync is disabled.
 
-> При обновлении сохраните идентификатор приложения и команду подписи. Удаление приложения с iPad удалит локальную копию игры и сохранения. Синхронизация Steam Cloud отключена.
+## Source
 
-## Код
-
-| Компонент | Точка входа |
+| Area | Entry points |
 |---|---|
-| iPadOS | [Библиотека](ipad/App.swift) · [Запуск Alyx](ipad/Bridge.m) · [Зеркало](ipad/Mirror.swift) |
-| Видео и управление | [OpenVR](ipad/Remote.inc) · [Metal](ipad/eyes.txt) · [VideoToolbox и UDP](ipad/Link.m) |
-| Quest | [OpenXR и Touch](quest/link.c) · [Декодер](quest/Main.java) · [Частота экрана](quest/Rate.h) |
-| Ранние эксперименты | [USB, Wi-Fi и диагностика](docs/prototypes.md) |
+| iPadOS | [Library](ipad/App.swift) · [Game launch](ipad/Bridge.m) · [Spectator view](ipad/Mirror.swift) |
+| Streaming | [OpenVR bridge](ipad/Remote.inc) · [Metal](ipad/eyes.txt) · [VideoToolbox and UDP](ipad/Link.m) |
+| Quest | [OpenXR and Touch](quest/link.c) · [MediaCodec](quest/Main.java) · [Refresh policy](quest/Rate.h) |
+| Archive | [USB, Wi-Fi and diagnostics](docs/prototypes.md) |
 
-Проект использует [Glovebox и Klepton](https://github.com/glovebox-vr/glovebox/tree/521e6a68d496768624c4fff17ba3be7d738fc7ef). [Лицензия Glovebox](docs/Glovebox-LICENSE) · [Лицензия Klepton](docs/Klepton-LICENSE). Игровые данные Valve в репозиторий не входят.
+## Credits
+
+Built on [Glovebox](https://github.com/glovebox-vr/glovebox) by [glovebox-vr](https://github.com/glovebox-vr) and [Klepton](https://github.com/shinyquagsire23/Klepton) by [Max Thomas](https://github.com/shinyquagsire23). See [Third-party notices](THIRD_PARTY_NOTICES.md) for licenses and additional credits.

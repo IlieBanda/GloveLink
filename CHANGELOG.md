@@ -1,11 +1,11 @@
-# История GloveLink
+# GloveLink changelog
 
-| Версия | Изменения |
+| Version | Changes |
 |---|---|
-| **0.9** | Ручной выбор 72, 80, 90 или 120 Гц, автоматический режим и подтверждение через OpenXR. Раздельные счётчики игры и видео. |
-| **0.8** | Тест USB, адаптация битрейта, отдельные настройки HEVC и H.264, вывод 1600 × 1600 на глаз. |
-| **0.7** | Коррекция sRGB, запрос ключевого кадра при потерях, профили качества и статистика. Снят лимит зеркала в 30 FPS. |
-| **0.6 – 0.6.2** | Зеркало, локальный вывод звука, доступ через «Файлы» и исправление выбора окна запуска. Первый игровой тест на M5. |
-| **0.4 – 0.5** | Запуск Source 2, передача текстур глаз, контроллеры Touch и прямой запуск первой карты. |
-| **0.3** | Библиотека Alyx и загрузка из Steam на iPad. |
-| **0.1 – 0.2** | Тестовая сцена, Wi-Fi, USB NCM и диагностика. |
+| **0.9** | Manual 72, 80, 90 and 120 Hz modes, automatic selection and OpenXR confirmation. Separate game and video frame counters. |
+| **0.8** | USB throughput test, adaptive bitrate, separate HEVC and H.264 settings, 1600 × 1600 output per eye. |
+| **0.7** | sRGB correction, keyframe requests after packet loss, stream presets and telemetry. Removed the 30 FPS mirror cap. |
+| **0.6 – 0.6.2** | Spectator view, local audio routing, Files access and a launch panel fix. First gameplay test on M5. |
+| **0.4 – 0.5** | Source 2 startup, stereo texture streaming, Touch controls and direct launch into the first map. |
+| **0.3** | Alyx library and Steam downloads on iPad. |
+| **0.1 – 0.2** | Synthetic scene, Wi-Fi, USB NCM and diagnostics. |
