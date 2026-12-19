@@ -1,0 +1,12 @@
+#include <metal_stdlib>
+using namespace metal;
+kernel void scene(texture2d<float,access::write> y [[texture(0)]],texture2d<float,access::write> uv [[texture(1)]],texture2d<float> a [[texture(2)]],texture2d<float> b [[texture(3)]],constant float *p [[buffer(0)]],uint2 xy [[thread_position_in_grid]]){
+ constexpr sampler s(coord::normalized,address::clamp_to_edge,filter::linear);
+ uint n=y.get_height();
+ float2 st=(float2(xy.x%n,xy.y)+.5f)/float(n);
+ float3 c=xy.x<n?a.sample(s,st).rgb:b.sample(s,st).rgb;
+ if(p[0]>0)c=pow(max(c,float3(0)),float3(1.f/2.2f));
+ float l=dot(c,float3(.2126,.7152,.0722));
+ y.write(float4(.06275+.859*l),xy);
+ if(((xy.x|xy.y)&1)==0)uv.write(float4(.502+.473*(c.b-l),.502+.558*(c.r-l),0.,0.),xy/2);
+}

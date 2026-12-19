@@ -1,59 +1,32 @@
-# GloveLink
+<div align="center">
+  <img src="ipad/Icon167.png" width="88" alt="">
+  <h1>GloveLink</h1>
+  <p><strong>Half-Life: Alyx на iPad Pro и Quest 3 через один кабель USB-C</strong></p>
+  <p><a href="#первый-сеанс">Первый сеанс</a> · <a href="docs/build.md">Сборка</a> · <a href="docs/stream.md">Настройка потока</a> · <a href="CHANGELOG.md">Версии</a></p>
+</div>
 
-Экспериментальный VR-стриминг с iPad Pro на Quest 3. Шлем передаёт позы глаз и контроллеров. iPad рисует тестовую сцену в Metal и отправляет стереопару через VideoToolbox и UDP. Клиент использует MediaCodec и OpenXR.
+![Путь видео и управления между iPad Pro и Quest 3](docs/link.svg)
 
-| Каталог | Содержимое |
+Игру запускает iPad. Quest 3 показывает стереопару и передаёт движения головы, рук и нажатия кнопок. На экране планшета можно наблюдать за игрой от первого лица. После подготовки сборки Mac для игры не нужен.
+
+**0.9 · экспериментальная версия.** На iPad Pro M5 с 12 ГБ памяти и Quest 3 в версии 0.6.2 проверены первая карта, перемещение, контроллеры Touch и зеркало. Переключение частоты дисплея в 0.9 пока проверено на стенде. Полное прохождение и стабильные 90 FPS не подтверждены.
+
+## Первый сеанс
+
+1. Установите [парные сборки](docs/build.md) и войдите в Steam с аккаунтом, которому принадлежит Alyx. Загрузите игровые данные на iPad и нажмите **Проверить файлы**.
+2. [Настройте USB Ethernet](docs/prototypes.md#прямое-подключение) и соедините устройства кабелем с передачей данных. Откройте GloveLink на Quest.
+3. На iPad выберите **Запустить Alyx по USB → Тест USB**. Проверьте столбец «Принято» и потери.
+4. Начните с профиля **Баланс**, частоты **Авто** и обычного запуска. Наденьте шлем, чтобы клиент начал передавать позы. Для быстрой проверки балкона выберите **Первая карта**.
+
+> При обновлении сохраните идентификатор приложения и команду подписи. Удаление приложения с iPad удалит локальную копию игры и сохранения. Синхронизация Steam Cloud отключена.
+
+## Код
+
+| Компонент | Точка входа |
 |---|---|
-| usb | Прямое соединение USB-C через CDC-NCM, версия 0.2 |
-| wifi | Прототип с ручным вводом IPv4, версия 0.1 |
-| diagnostics | Тесты Metal, Vulkan, HEVC, H.264 и памяти |
+| iPadOS | [Библиотека](ipad/App.swift) · [Запуск Alyx](ipad/Bridge.m) · [Зеркало](ipad/Mirror.swift) |
+| Видео и управление | [OpenVR](ipad/Remote.inc) · [Metal](ipad/eyes.txt) · [VideoToolbox и UDP](ipad/Link.m) |
+| Quest | [OpenXR и Touch](quest/link.c) · [Декодер](quest/Main.java) · [Частота экрана](quest/Rate.h) |
+| Ранние эксперименты | [USB, Wi-Fi и диагностика](docs/prototypes.md) |
 
-## Прямое подключение
-
-Проверено на Quest 3 v206 и iPad Pro M5 с iPadOS 27. Команды меняют режим USB и сохраняют адрес usb0. После первой команды дождитесь повторного подключения ADB.
-
-```sh
-adb shell svc usb setFunctions ncm
-adb wait-for-device
-adb shell cmd ethernet set-ip-configuration usb0 static 169.254.77.2/16
-adb shell svc usb setScreenUnlockedFunctions ncm
-```
-
-Соедините устройства кабелем USB-C с передачей данных. На iPad дождитесь адреса Ethernet 169.254.x.x или задайте 169.254.77.1 с маской 255.255.0.0 без шлюза. Откройте клиент на шлеме, затем хост на iPad. Разрешите локальную сеть. Порт UDP 48480. Wi-Fi для USB-версии не нужен. Поток не шифруется, используйте доверенную сеть.
-
-Для возврата к DHCP и стандартному режиму USB на тестовой конфигурации выполните через ADB:
-
-```sh
-adb shell cmd ethernet set-ip-configuration usb0 dhcp
-adb shell svc usb setScreenUnlockedFunctions
-adb shell svc usb setFunctions
-```
-
-## Сборка на Mac
-
-Нужны Xcode с iPhoneOS SDK, Python 3 и zip. Результаты в dist. IPA требуется подписать своим профилем.
-
-```sh
-bash build.sh usb
-bash build.sh wifi
-bash build.sh diagnostics
-bash build.sh usb quest
-bash build.sh wifi quest
-```
-
-Для диагностики распакуйте [MoltenVK iOS 1.4.2](https://github.com/KhronosGroup/MoltenVK/releases/tag/v1.4.2) в diagnostics так, чтобы существовал diagnostics/MoltenVK/MoltenVK/include. Права памяти приведены в dist/Memory.entitlements после сборки диагностики.
-
-Для APK нужны JDK и следующие каталоги или символьные ссылки внутри usb либо wifi:
-
-- android-15 — Android Build Tools 35.0.0 с aapt2, d8 и apksigner
-- android-35 — Android SDK Platform 35 с android.jar
-- android-ndk-r27c — NDK r27c для macOS
-- xr — распакованный [OpenXR Loader 1.1.54 AAR](https://repo.maven.apache.org/maven2/org/khronos/openxr/openxr_loader_for_android/1.1.54/openxr_loader_for_android-1.1.54.aar)
-
-Обе версии Quest используют один package ID. Скрипт создаёт локальный debug.jks. Для обновления поверх установленной версии нужен тот же ключ. Ключи и готовые сборки исключены из Git.
-
-## Что измеряем
-
-Поза → текстура измеряется на Quest до композиции. При отправке 90 кадров/с в тесте USB цикл OpenXR работал примерно на 72 Гц. Для проверки 90 Гц нужно добавить выбор частоты дисплея и измерить фактическую частоту. Потери оцениваются по полученным фрагментам. Для сравнения транспортов используйте одинаковые настройки сцены и кодера.
-
-Пока реализована синтетическая сцена. Интеграция Klepton и запуск Alyx остаются отдельной задачей.
+Проект использует [Glovebox и Klepton](https://github.com/glovebox-vr/glovebox/tree/521e6a68d496768624c4fff17ba3be7d738fc7ef). [Лицензия Glovebox](docs/Glovebox-LICENSE) · [Лицензия Klepton](docs/Klepton-LICENSE). Игровые данные Valve в репозиторий не входят.
