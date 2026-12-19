@@ -2,11 +2,12 @@
 set -eu
 cd "$(dirname "$0")"
 case "${1:-}" in
+  source) exec python3 tools/source.py ;;
   quest) cd quest; exec bash apk.sh ;;
   ipad) cd ipad; exec bash package.sh ;;
   test) tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT; cc quest/rateTest.c -o "$tmp/rates"; "$tmp/rates"; echo "Refresh tests passed"; exit ;;
 esac
-case "${1:-}" in usb|wifi|diagnostics) ;; *) echo "Usage: bash build.sh ipad, quest, test or usb, wifi, diagnostics [quest]"; exit 1;; esac
+case "${1:-}" in usb|wifi|diagnostics) ;; *) echo "Usage: bash build.sh source, ipad, quest, test or usb, wifi, diagnostics [quest]"; exit 1;; esac
 mkdir -p dist
 cd "$1"
 if [[ "${2:-host}" == quest ]]; then

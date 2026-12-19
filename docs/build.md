@@ -2,7 +2,7 @@
 
 [GloveLink](../README.md) / Apple silicon Mac
 
-Run commands from the repository root. Outputs go to `dist/`. The refresh policy tests require only a C compiler and Bash.
+Run commands from the repository root. Quest builds go to `dist/`. Personal iPad builds go to `local-only/`. The refresh policy tests require only a C compiler and Bash.
 
 ```sh
 bash build.sh test
@@ -39,4 +39,8 @@ The IPA build requires a prepared local runtime. A fresh clone alone cannot prod
 bash build.sh ipad
 ```
 
-The script verifies a temporary signed copy. The output `dist/GloveLink-iPad-0.9-unsigned.ipa` still needs your signature. Keep the package private alongside your game files.
+The script verifies a temporary signed copy. The output `local-only/GloveLink-iPad-0.9-unsigned.ipa` still needs your signature. Keep the package private alongside your game files.
+
+## Source releases
+
+Run `bash build.sh source` from a reviewed commit. The command checks the committed tree against `tools/source-files.txt` and writes a source ZIP under `release/`. Review the contents before publication. Update the list manually when adding or removing source files. Never upload the working directory, local builds or game data. See [distribution policy](LEGAL.md).

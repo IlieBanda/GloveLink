@@ -30,3 +30,7 @@ Keep the same signing team and bundle identifier when updating. Deleting the iPa
 ## Credits
 
 Built on [Glovebox](https://github.com/glovebox-vr/glovebox) by [glovebox-vr](https://github.com/glovebox-vr) and [Klepton](https://github.com/shinyquagsire23/Klepton) by [Max Thomas](https://github.com/shinyquagsire23). See [Third-party notices](THIRD_PARTY_NOTICES.md) for licenses and additional credits.
+
+## License
+
+[MIT](LICENSE) for GloveLink code. Each player needs their own Steam copy of Half-Life: Alyx. Game files and personal builds stay on the player's devices. [License and game files](docs/LEGAL.md)

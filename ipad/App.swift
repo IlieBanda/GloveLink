@@ -105,7 +105,15 @@ struct Library: View {
           case .about:
             List {
               Text("GloveLink · 0.9")
-              Text("Glovebox · SteamLauncherKit")
+              Link("Glovebox", destination: URL(string: "https://github.com/glovebox-vr/glovebox")!)
+              Link("Klepton · Max Thomas", destination: URL(string: "https://github.com/shinyquagsire23/Klepton")!)
+              NavigationLink("Лицензии") {
+                ScrollView {
+                  Text(verbatim: Bundle.main.url(forResource: "ThirdPartyNotices", withExtension: "txt")
+                    .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "Лицензии недоступны")
+                    .font(.footnote).textSelection(.enabled).padding()
+                }.navigationTitle("Лицензии")
+              }
               if let installed = m.launcher.installed {
                 Text("Сборка Alyx " + String(installed.buildID))
               }

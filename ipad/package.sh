@@ -4,11 +4,12 @@ app=Payload/GloveLink.app
 for item in ../glovebox/klepton/build/ipad/libklalyx.a ../glovebox/klepton/build/ipad/libklepton.a ../glovebox/src/LuaJIT/src/libluajit.a "$app"/{sysroot,alyx-demo,alyx.foz} "$app"/Frameworks/{hlvr,MoltenVK,SDL2,SDL3}.framework; do
   test -e "$item" || { echo "Missing $item. See docs/build.md"; exit 1; }
 done
-mkdir -p ../dist
+mkdir -p ../local-only
 cp Info.plist Icon*.png scene.txt eyes.txt "$app/"
+python3 ../tools/notices.py > "$app/ThirdPartyNotices.txt"
 bash vr.sh
 bash build.sh
-archive=../dist/GloveLink-iPad-0.9-unsigned.ipa
+archive=../local-only/GloveLink-iPad-0.9-unsigned.ipa
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp -R "$app" "$tmp/GloveLink.app"
