@@ -30,7 +30,7 @@ def main():
             data = git("cat-file", "blob", oid)
             if name not in ("ipad/Icon152.png", "ipad/Icon167.png"):
                 data.decode("utf-8")
-                if b"\0" in data or b"BEGIN " + b"PRIVATE KEY" in data or b"version https://git-lfs" in data:
+                if b"\0" in data or b"BEGIN " + b"PRIVATE KEY" in data or data.startswith(b"version https://git-lfs"):
                     raise SystemExit("Unexpected file content: " + name)
             out.writestr("GloveLink/" + name, data)
     tmp.replace(archive)
