@@ -8,6 +8,8 @@ struct USBPanel: View {
   @State var mirror = true
   let ip = "169.254.77.2"
   @AppStorage("eyeWidth") var size = 1280
+  @AppStorage("reprojectHz") var warp = 0
+  @AppStorage("leadMs") var leadMs = 0
   @AppStorage("questHz") var questHz = 0
   @AppStorage("streamHz") var fps = 60
   @AppStorage("videoRate") var hevc = 50
@@ -44,7 +46,7 @@ struct USBPanel: View {
           Image(systemName: "vision.pro").foregroundStyle(mint)
           Text("GloveLink").bold()
           Spacer()
-          Text(game ? "ALYX  /  0.9" : "USB  /  0.9").font(.caption.monospaced())
+          Text(game ? "ALYX  /  0.10" : "USB  /  0.10").font(.caption.monospaced())
         }.font(.largeTitle)
         HStack {
           Toggle("Зеркало", isOn: $mirror)
@@ -85,12 +87,13 @@ struct USBPanel: View {
             "Профиль",
             selection: Binding(
               get: {
-                size == 1024 && fps == 45 && rate == 15
+                warp != 0 ? 3 : size == 1024 && fps == 45 && rate == 15
                   ? 0
                   : size == 1280 && fps == 60 && rate == 50
                     ? 1 : size == 1280 && fps == 90 && rate == 80 ? 2 : 3
               },
               set: { v in
+                warp = 0
                 if v == 0 {
                   size = 1024
                   fps = 45
@@ -114,17 +117,29 @@ struct USBPanel: View {
             Text("Свой").tag(3)
           }.pickerStyle(.segmented)
           select("На глаз", [768, 1024, 1280, 1600], $size)
-          select("Кадр/с", [36, 45, 60, 72, 90], $fps)
-          HStack {
-            Text("Экран, Гц").frame(width: 110, alignment: .leading)
-            Picker("Экран Quest", selection: $questHz) {
-              Text("Авто").tag(0)
-              ForEach([72, 80, 90, 120], id: \.self) { Text(String($0)).tag($0) }
-            }.pickerStyle(.segmented)
+          Picker("Репроекция", selection: $warp) {
+            Text("OpenXR").tag(0)
+            Text("45 → 90").tag(90)
+            Text("60 → 120").tag(120)
+          }.pickerStyle(.segmented)
+          if warp == 0 {
+            select("Кадр/с", [36, 45, 60, 72, 90, 120], $fps)
+            if fps == 120 {
+              Text("120 кадров/с · запрос 120 Гц. Начните с 1024 на глаз.").font(.caption)
+            } else {
+              HStack {
+                Text("Экран, Гц").frame(width: 110, alignment: .leading)
+                Picker("Экран Quest", selection: $questHz) {
+                  Text("Авто").tag(0)
+                  ForEach([72, 80, 90, 120], id: \.self) { Text(String($0)).tag($0) }
+                }.pickerStyle(.segmented)
+              }
+            }
+          } else {
+            Text("Игра и видео — \(warp / 2) FPS. Quest обновляет поворот головы на каждом такте экрана (цель \(warp) Гц). При резких поворотах возможны тёмные края.").font(.caption)
           }
-          Text(
-            "Авто выбирает частоту под поток. Фактическая частота и доступные режимы появятся после подключения."
-          ).font(.caption).foregroundStyle(.secondary)
+          select("Прогноз, мс", [0, 10, 20, 30, 40], $leadMs)
+          Text("Дополнительно к прогнозу OpenXR. Начните с 0 мс. При перелёте после остановки головы уменьшите значение.").font(.caption).foregroundStyle(.secondary)
           HStack {
             Text("Битрейт")
             Spacer()
@@ -142,6 +157,7 @@ struct USBPanel: View {
               .foregroundStyle(.orange)
           }
           Button("1600 × 1600 · 90 FPS · HEVC 150 Мбит/с") {
+            warp = 0
             codec = 1
             hevc = 150
             size = 1600
@@ -152,7 +168,7 @@ struct USBPanel: View {
             Text("sRGB").tag(false)
             Text("Как в 0.5").tag(true)
           }.pickerStyle(.segmented)
-          Text("Для управления экраном нужен GloveLink 0.9 на Quest.").font(.caption)
+          Text("Для управления экраном нужен GloveLink 0.10 на Quest.").font(.caption)
             .foregroundStyle(.secondary)
         }.padding(16).background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 20))
           .disabled(busy)
@@ -204,7 +220,7 @@ struct USBPanel: View {
     let game = self.game && !test
     let host = ip.trimmingCharacters(in: .whitespacesAndNewlines)
     let w = Int32(size)
-    let f = Int32(fps)
+    let f = Int32(warp == 0 ? fps : warp / 2)
     let r = Int32(rate)
     let c = Int32(test ? 0 : codec)
     status = "Подключение…"
@@ -213,7 +229,7 @@ struct USBPanel: View {
       let text = runLink(host, w, f, r, c, game) { s in
         DispatchQueue.main.async {
           status = s
-          report = "GloveLink 0.9 · \(Date())\n" + s
+          report = "GloveLink 0.10 · \(Date())\n" + s
         }
       }
       DispatchQueue.main.async {
@@ -221,7 +237,7 @@ struct USBPanel: View {
         full = false
         busy = false
         status = text
-        report = "GloveLink 0.9 · \(Date())\n" + text
+        report = "GloveLink 0.10 · \(Date())\n" + text
         UserDefaults.standard.set(report, forKey: "last")
         UIApplication.shared.isIdleTimerDisabled = false
       }

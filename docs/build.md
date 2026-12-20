@@ -1,4 +1,4 @@
-# Build GloveLink 0.9
+# Build GloveLink 0.10
 
 [GloveLink](../README.md) / Apple silicon Mac
 
@@ -23,7 +23,7 @@ Install a JDK, zip and Android Platform Tools. Reuse the original `quest/debug.j
 
 ```sh
 bash build.sh quest
-adb -d install -r dist/GloveLink-Quest-USB-0.9.apk
+adb -d install -r dist/GloveLink-Quest-USB-0.10.apk
 ```
 
 ## iPad
@@ -39,7 +39,7 @@ The IPA build requires a prepared local runtime. A fresh clone alone cannot prod
 bash build.sh ipad
 ```
 
-The script verifies a temporary signed copy. The output `local-only/GloveLink-iPad-0.9-unsigned.ipa` still needs your signature. Keep the package private alongside your game files.
+The script verifies a temporary signed copy. The output `local-only/GloveLink-iPad-0.10-unsigned.ipa` still needs your signature. Keep the package private alongside your game files.
 
 ## Source releases
 

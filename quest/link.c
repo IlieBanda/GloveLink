@@ -13,6 +13,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include "Rate.h"
+#include "Warp.h"
 #define LOG(...) __android_log_print(ANDROID_LOG_ERROR,"GLINK",__VA_ARGS__)
 #define XR(x) do{XrResult res=(x);if(XR_FAILED(res)){LOG("%s: %d",#x,res);return;}}while(0)
 static GLuint shader(GLenum type,const char *s){
@@ -102,7 +103,36 @@ static void run(JNIEnv *e,jobject self,XrInstance *owner){
  }
  GLuint prog=glCreateProgram();
  glAttachShader(prog,shader(GL_VERTEX_SHADER,"#version 300 es\nout vec2 uv;void main(){uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(uv*2.-1.,0.,1.);}"));
- glAttachShader(prog,shader(GL_FRAGMENT_SHADER,"#version 300 es\n#extension GL_OES_EGL_image_external_essl3 : require\nprecision highp float;in vec2 uv;out vec4 col;uniform samplerExternalOES movie;uniform sampler2D info;uniform mat4 trans;uniform float eye,live;uniform vec4 fov;void main(){vec2 v=vec2(mix(fov.x,fov.y,uv.x),mix(fov.w,fov.z,uv.y));vec2 h=vec2((v.x+(eye-.5)*.032)/1.07+.5,.5-(v.y+(live>.5?.47:0.))/.184);if((live<.5||live>2.5)&&all(greaterThan(h,vec2(0)))&&all(lessThan(h,vec2(1))))col=texture(info,h);else if(live>.5){vec3 c=texture(movie,(trans*vec4((uv.x+eye)*.5,uv.y,0.,1.)).xy).rgb;if(live==2.||live==4.)c=mix(c/12.92,pow(max((c+.055)/1.055,vec3(0.)),vec3(2.4)),step(vec3(.04045),c));col=vec4(c,1.);}else col=vec4(.022,.045,.072,1.);}"));
+ glAttachShader(prog,shader(GL_FRAGMENT_SHADER,
+  "#version 300 es\n"
+  "#extension GL_OES_EGL_image_external_essl3 : require\n"
+  "precision highp float;\n"
+  "in vec2 uv;\n"
+  "out vec4 col;\n"
+  "uniform samplerExternalOES movie;\n"
+  "uniform sampler2D info;\n"
+  "uniform mat4 trans;\n"
+  "uniform float eye,live;\n"
+  "uniform vec4 fov,oldFov,deltaQ;\n"
+  "void main(){\n"
+  " vec2 v=vec2(mix(fov.x,fov.y,uv.x),mix(fov.w,fov.z,uv.y));\n"
+  " vec2 h=vec2((v.x+(eye-.5)*.032)/1.07+.5,.5-(v.y+(live>.5?.47:0.))/.184);\n"
+  " if((live<.5||live>2.5)&&all(greaterThan(h,vec2(0)))&&all(lessThan(h,vec2(1)))){\n"
+  "  col=texture(info,h);return;\n"
+  " }\n"
+  " if(live<.5){col=vec4(.022,.045,.072,1.);return;}\n"
+  " vec3 ray=vec3(v,-1.);\n"
+  " vec3 t=2.*cross(deltaQ.xyz,ray);\n"
+  " ray+=deltaQ.w*t+cross(deltaQ.xyz,t);\n"
+  " vec2 p=(ray.xy/max(-ray.z,.001)-oldFov.xw)/(oldFov.yz-oldFov.xw);\n"
+  " vec2 d=min(p,1.-p);\n"
+  " float fade=smoothstep(-.018,0.,min(d.x,d.y))*step(.001,-ray.z);\n"
+  " p=clamp(p,vec2(.0008),vec2(.9992));\n"
+  " vec3 c=texture(movie,(trans*vec4((p.x+eye)*.5,p.y,0.,1.)).xy).rgb;\n"
+  " if(live==2.||live==4.)c=mix(c/12.92,pow(max((c+.055)/1.055,vec3(0.)),vec3(2.4)),step(vec3(.04045),c));\n"
+  " col=vec4(c*fade,1.);\n"
+  "}\n"
+ ));
  glLinkProgram(prog);GLint ok;glGetProgramiv(prog,GL_LINK_STATUS,&ok);if(!ok){LOG("shader link error");return;}
  glUseProgram(prog);glUniform1i(glGetUniformLocation(prog,"movie"),0);glUniform1i(glGetUniformLocation(prog,"info"),1);
  GLuint tex[2],fb;glGenTextures(2,tex);setup(GL_TEXTURE_EXTERNAL_OES,tex[0]);setup(GL_TEXTURE_2D,tex[1]);glGenFramebuffers(1,&fb);
@@ -117,7 +147,7 @@ static void run(JNIEnv *e,jobject self,XrInstance *owner){
  }
  int requested=-1,streamFPS=0,focused=0,dirty=1,mask=0,selected=0,hzStatus=0;
  float actualHz=0,available[4]={0};XrTime nextCheck=0;
- int active=0,exit=0;
+ int active=0,exit=0,leadMs=0;
  while(!exit&&!(*e)->CallBooleanMethod(e,self,quit)){
  XrEventDataBuffer ev={XR_TYPE_EVENT_DATA_BUFFER};
  while(xrPollEvent(inst,&ev)==XR_SUCCESS){
@@ -138,6 +168,18 @@ static void run(JNIEnv *e,jobject self,XrInstance *owner){
  XrViewState vs={XR_TYPE_VIEW_STATE};XrView views[2]={{XR_TYPE_VIEW},{XR_TYPE_VIEW}};uint32_t nv;
  XR(xrLocateViews(session,&vl,&vs,2,&nv,views));
  if(!fs.shouldRender||nv!=2||!(vs.viewStateFlags&XR_VIEW_STATE_ORIENTATION_VALID_BIT)){xrEndFrame(session,&end);continue;}
+ // Keep the display-time pose separate from the prediction sent to the game.
+ XrView ahead[2]={{XR_TYPE_VIEW},{XR_TYPE_VIEW}};
+ XrView *tracking=views;
+ XrTime sampleTime=fs.predictedDisplayTime;
+ if(leadMs>0){
+ XrViewLocateInfo future=vl;future.displayTime+=(XrTime)leadMs*1000000LL;
+ XrViewState validity={XR_TYPE_VIEW_STATE};uint32_t count=0;
+ if(XR_SUCCEEDED(xrLocateViews(session,&future,&validity,2,&count,ahead))&&count==2&&
+ (validity.viewStateFlags&XR_VIEW_STATE_ORIENTATION_VALID_BIT)&&(validity.viewStateFlags&XR_VIEW_STATE_POSITION_VALID_BIT)){
+ tracking=ahead;sampleTime=future.displayTime;
+ }
+ }
  float p[52]={0};
  if(focused&&dirty){
  dirty=0;mask=0;selected=0;hzStatus=-1;nextCheck=0;
@@ -161,11 +203,11 @@ static void run(JNIEnv *e,jobject self,XrInstance *owner){
 
  XrActiveActionSet enabled={set,XR_NULL_PATH};XrActionsSyncInfo sync={XR_TYPE_ACTIONS_SYNC_INFO,NULL,1,&enabled};xrSyncActions(session,&sync);
  for(int j=0;j<2;j++){
- float *v=p+j*11;memcpy(v,&views[j].pose.position,12);memcpy(v+3,&views[j].pose.orientation,16);
- XrFovf f=views[j].fov;v[7]=tanf(f.angleLeft);v[8]=tanf(f.angleRight);v[9]=tanf(f.angleUp);v[10]=tanf(f.angleDown);
+ float *v=p+j*11;memcpy(v,&tracking[j].pose.position,12);memcpy(v+3,&tracking[j].pose.orientation,16);
+ XrFovf f=tracking[j].fov;v[7]=tanf(f.angleLeft);v[8]=tanf(f.angleRight);v[9]=tanf(f.angleUp);v[10]=tanf(f.angleDown);
  XrSpaceLocation loc={XR_TYPE_SPACE_LOCATION};
  float *u=p+30+9*j;
- if(XR_SUCCEEDED(xrLocateSpace(hand[j],local,fs.predictedDisplayTime,&loc))&&(loc.locationFlags&3)==3){
+ if(XR_SUCCEEDED(xrLocateSpace(hand[j],local,sampleTime,&loc))&&(loc.locationFlags&3)==3){
  memcpy(p+22+j*4,&loc.pose.position,12);p[25+j*4]=1;memcpy(u,&loc.pose.orientation,16);}
  for(int k=0;k<(j?6:7);k++){
  XrActionStateGetInfo get={XR_TYPE_ACTION_STATE_GET_INFO,NULL,controls[k],hands[j]};
@@ -178,19 +220,41 @@ static void run(JNIEnv *e,jobject self,XrInstance *owner){
  glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_EXTERNAL_OES,tex[0]);
  jfloatArray out=(*e)->CallObjectMethod(e,self,tick,input,(jint)tex[1]);
  if((*e)->ExceptionCheck(e)||!out)return;
- float data[41];(*e)->GetFloatArrayRegion(e,out,0,41,data);(*e)->DeleteLocalRef(e,input);(*e)->DeleteLocalRef(e,out);
+ float data[43];(*e)->GetFloatArrayRegion(e,out,0,43,data);(*e)->DeleteLocalRef(e,input);(*e)->DeleteLocalRef(e,out);
  glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,tex[1]);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_EXTERNAL_OES,tex[0]);
+ leadMs=(int)data[42];
  if(requested!=(int)data[39]||streamFPS!=(int)data[40]){requested=data[39];streamFPS=data[40];dirty=1;}
  glUseProgram(prog);glUniformMatrix4fv(glGetUniformLocation(prog,"trans"),1,GL_FALSE,data);glUniform1f(glGetUniformLocation(prog,"live"),data[38]);
+ // Locate as late as possible, after latching the decoder surface.
+ int warp=data[38]>0&&data[41]>0;
+ if(warp){
+ XrView late[2]={{XR_TYPE_VIEW},{XR_TYPE_VIEW}};
+ XrViewState state={XR_TYPE_VIEW_STATE};uint32_t count=0;
+ if(XR_SUCCEEDED(xrLocateViews(session,&vl,&state,2,&count,late))&&count==2&&(state.viewStateFlags&XR_VIEW_STATE_ORIENTATION_VALID_BIT))
+ memcpy(views,late,sizeof views);
+ }
  XrCompositionLayerProjectionView proj[2]={{XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW},{XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW}};
  for(int j=0;j<2;j++){
  float *v=(data[38]?data+16:p)+11*j;
  memcpy(&proj[j].pose.position,v,12);memcpy(&proj[j].pose.orientation,v+3,16);proj[j].fov=views[j].fov;
+ float rotation[4]={0,0,0,1},displayFov[4];
+ memcpy(displayFov,v+7,sizeof displayFov);
+ if(warp){
+ XrQuaternionf q=views[j].pose.orientation;
+ float dst[4]={q.x,q.y,q.z,q.w};
+ relativeEye(rotation,v+3,dst);
+ proj[j].pose.orientation=q;
+ XrFovf f=views[j].fov;
+ displayFov[0]=tanf(f.angleLeft);displayFov[1]=tanf(f.angleRight);
+ displayFov[2]=tanf(f.angleUp);displayFov[3]=tanf(f.angleDown);
+ }
+ glUniform4fv(glGetUniformLocation(prog,"deltaQ"),1,rotation);
+ glUniform4fv(glGetUniformLocation(prog,"oldFov"),1,v+7);
  proj[j].subImage=(XrSwapchainSubImage){chain[j],{{0,0},{dim,dim}},0};
  uint32_t idx;XrSwapchainImageAcquireInfo aq={XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};XR(xrAcquireSwapchainImage(chain[j],&aq,&idx));
  XrSwapchainImageWaitInfo wait={XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO,NULL,XR_INFINITE_DURATION};XR(xrWaitSwapchainImage(chain[j],&wait));
  glBindFramebuffer(GL_FRAMEBUFFER,fb);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,images[j][idx].image,0);
- glViewport(0,0,dim,dim);glUniform1f(glGetUniformLocation(prog,"eye"),j);glUniform4fv(glGetUniformLocation(prog,"fov"),1,v+7);
+ glViewport(0,0,dim,dim);glUniform1f(glGetUniformLocation(prog,"eye"),j);glUniform4fv(glGetUniformLocation(prog,"fov"),1,displayFov);
  glDrawArrays(GL_TRIANGLES,0,3);glBindFramebuffer(GL_FRAMEBUFFER,0);glFlush();
  XrSwapchainImageReleaseInfo release={XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};XR(xrReleaseSwapchainImage(chain[j],&release));
  }

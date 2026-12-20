@@ -22,7 +22,8 @@ public class Main extends Activity {
  AtomicBoolean fresh=new AtomicBoolean();
  volatile float[] pose;
  volatile long time;
- volatile int wantedHz=-1,streamFPS;
+ volatile boolean warp;
+ volatile int wantedHz=-1,streamFPS,leadMs;
  volatile float recvFPS,viewFPS,xrFPS,loss,decode=-1,age=-1;
  volatile boolean legacy,hudEnabled;
  volatile int missing,code,shown,ticks,feed,session;
@@ -48,6 +49,7 @@ public class Main extends Activity {
  texture.updateTexImage();texture.getTransformMatrix(transform);
  long pts=texture.getTimestamp()/1000;
  float[] prev=history.get(pts);
+ if(prev==null)shownPose=null;
  if(prev!=null){shownPose=prev;age=(us()-pts)/1000f;displayStamp=now;shown++;}
  }
  boolean live=shownPose!=null&&now-displayStamp<450000;
@@ -69,14 +71,19 @@ public class Main extends Activity {
  "Connected".equals(state)?"Ожидаем первый кадр. Оставьте GloveLink открытым на iPad.":connected?"Откройте GloveLink на iPad и запустите сеанс.":"Проверьте кабель и подключение Ethernet.",40,148,paint);
  GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,hud);GLUtils.texImage2D(GLES30.GL_TEXTURE_2D,0,bmp,0);
  }
- float[] data=new float[41];data[39]=wantedHz;data[40]=streamFPS;System.arraycopy(transform,0,data,0,16);
+ float[] data=new float[43];data[42]=leadMs;data[41]=warp?1:0;data[39]=wantedHz;data[40]=streamFPS;System.arraycopy(transform,0,data,0,16);
  if(live){System.arraycopy(shownPose,0,data,16,22);data[38]=(legacy?1:2)+(hudEnabled?2:0);}
  return data;
  }
  static class Frame {
  int id,count,flags,w,got,length;long stamp;
  byte[] data;boolean[] have;
- Frame(int i,int n,int f,int size,long t){id=i;count=n;flags=f;w=size;stamp=t;data=new byte[n*1200];have=new boolean[n];}
+ void reset(int i,int n,int f,int size,long t){
+ id=i;count=n;flags=f;w=size;stamp=t;got=length=0;
+ if(data==null||data.length<n*1200){
+ int cap=Math.min(1700,Math.max(128,n*2));data=new byte[cap*1200];have=new boolean[cap];
+ }else java.util.Arrays.fill(have,0,n,false);
+ }
  }
  MediaCodec codec;
  volatile boolean needKey=true;
@@ -104,10 +111,12 @@ public class Main extends Activity {
  MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
  void drain(){
  if(codec==null)return;
- for(int k=codec.dequeueOutputBuffer(info,0);k>=0;k=codec.dequeueOutputBuffer(info,0)){
+ for(int k=codec.dequeueOutputBuffer(info,0);k>=0;){
  Long start=submitted.remove(info.presentationTimeUs);
  if(start!=null)decode=(us()-start)/1000f;
- codec.releaseOutputBuffer(k,true);
+ int newer=codec.dequeueOutputBuffer(info,0);
+ codec.releaseOutputBuffer(k,newer<0);
+ k=newer;
  }
  }
  void network(){
@@ -130,9 +139,9 @@ public class Main extends Activity {
  net.bindSocket(sock);
  sock.bind(new InetSocketAddress(InetAddress.getByName("169.254.77.2"),48480));
  ip="USB 169.254.77.2";state="Waiting";Log.i("GLINK","USB bound "+net);
- sock.setReceiveBufferSize(4194304);sock.setSoTimeout(3);
+ sock.setReceiveBufferSize(4194304);sock.setSoTimeout(1);
  byte[] bytes=new byte[1536];DatagramPacket in=new DatagramPacket(bytes,bytes.length);
- SocketAddress peer=null;long ping=0,prev=0,interval=0;
+ SocketAddress peer=null;long ping=0,prev=0,interval=0,lastDrain=0;
  int oldShown=0,oldTicks=0,oldFeed=0,high=-1,last=-1,all=0,got=0;
  int testId=0,testCount=0;
  java.util.BitSet received=new java.util.BitSet(100000);
@@ -150,11 +159,11 @@ public class Main extends Activity {
  long t=time;
  if(peer!=null&&t>prev&&pose!=null){
  prev=t;boolean extended=(session>>>24)==0x51;ByteBuffer out=ByteBuffer.allocate(extended?248:176);out.putInt(0x474c5401).putInt(session).putLong(t);
- float[] snap=history.getOrDefault(t,pose);for(int i=0;i<30;i++)out.putFloat(snap[i]);
+ float[] snap=history.get(t);if(snap==null)continue;for(int i=0;i<30;i++)out.putFloat(snap[i]);
  for(float v:new float[]{recvFPS,viewFPS,xrFPS,loss,decode,age,missing,needKey&&feed>0?5:code,feed,shown})out.putFloat(v);
  if(extended)for(int i=30;i<48;i++)out.putFloat(snap[i]);sock.send(new DatagramPacket(out.array(),out.position(),peer));
  }
- try{drain();}catch(Exception e){code=3;state="Decoder reset";clear();}
+ if(now-lastDrain>=1000){lastDrain=now;try{drain();}catch(Exception e){code=3;state="Decoder reset";clear();}}
  in.setLength(bytes.length);
  try{sock.receive(in);}catch(SocketTimeoutException timeout){continue;}
  if(in.getLength()<16)continue;
@@ -174,30 +183,31 @@ public class Main extends Activity {
  if(kind==0x474c5001&&in.getLength()==16){
  if(peer!=null&&!peer.equals(in.getSocketAddress())&&!((InetSocketAddress)peer).getAddress().equals(in.getAddress()))continue;
  if(peer==null||sid!=session){
- wantedHz=-1;streamFPS=0;peer=in.getSocketAddress();session=sid;state="Connected";clear();frames=new Frame[4];high=last=-1;all=got=missing=0;loss=0;age=decode=-1;
+ leadMs=0;warp=false;wantedHz=-1;streamFPS=0;peer=in.getSocketAddress();session=sid;state="Connected";clear();frames=new Frame[4];high=last=-1;all=got=missing=0;loss=0;age=decode=-1;
  }
  ping=now;b.putInt(0,0x474c5201);sock.send(new DatagramPacket(bytes,16,peer));continue;
  }
  if(kind==0x474c4809&&sid==session&&in.getLength()==24&&in.getSocketAddress().equals(peer)){
  int hz=b.getInt(),fps=b.getInt();
  if((hz==0||hz==72||hz==80||hz==90||hz==120)&&fps>=30&&fps<=120){
- streamFPS=fps;wantedHz=hz;
+ leadMs=Math.max(0,Math.min(40,b.getInt(20)));warp=b.getInt(16)==1;streamFPS=fps;wantedHz=hz;
  float[] snapshot=pose;
  if(snapshot!=null){b.putInt(0,0x474c4909);for(int i=0;i<4;i++)b.putInt(8+i*4,Math.round(snapshot[48+i]));
- sock.send(new DatagramPacket(bytes,24,peer));}
+ b.putInt(24,warp?1:0);b.putInt(28,leadMs);
+ sock.send(new DatagramPacket(bytes,32,peer));}
  }
  continue;
  }
  if(kind!=0x474c5601||sid!=session||!in.getSocketAddress().equals(peer)||in.getLength()<=32||in.getLength()>1232)continue;
  int id=b.getInt(),idx=b.getShort()&65535,n=b.getShort()&65535;long pts=b.getLong();int w=b.getInt(),flags=b.getInt();
- if(id<0||idx>=n||n>1700||id<=last||id<high-3||(w!=768&&w!=1024&&w!=1280&&w!=1600))continue;
+ if((idx<n-1&&in.getLength()!=1232)||id<0||idx>=n||n>1700||id<=last||id<high-3||(w!=768&&w!=1024&&w!=1280&&w!=1600))continue;
  int slot=id%4;
  Frame f=frames[slot];
  if(f==null||f.id!=id){
  if(f!=null){all+=f.count;got+=f.got;loss=100f*(all-got)/all;}
- frames[slot]=f=new Frame(id,n,flags,w,pts);high=Math.max(high,id);
+ if(f==null)frames[slot]=f=new Frame();f.reset(id,n,flags,w,pts);high=Math.max(high,id);
  }
- if(f.count!=n||f.have[idx])continue;
+ if(f.count!=n||f.stamp!=pts||f.w!=w||f.flags!=flags||f.have[idx])continue;
  f.have[idx]=true;f.got++;System.arraycopy(bytes,32,f.data,idx*1200,in.getLength()-32);
  if(idx==n-1)f.length=idx*1200+in.getLength()-32;
  if(f.got==n){

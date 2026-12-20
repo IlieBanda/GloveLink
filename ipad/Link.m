@@ -79,6 +79,8 @@ NSString *runLink(NSString *ip,int size,int fps,int rate,int codec,BOOL game,voi
  if(!lib)return err.localizedDescription?:@"Metal library unavailable";
  id<MTLComputePipelineState> pipe=[gpu newComputePipelineStateWithFunction:[lib newFunctionWithName:@"scene"] error:&err];
  if(!pipe||!queue)return err.localizedDescription?:@"Metal unavailable";
+ dispatch_queue_t sender=dispatch_queue_create("dev.glovelink.video",dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL,QOS_CLASS_USER_INTERACTIVE,0));
+ __block atomic_int inflight=0;
  VTCompressionSessionRef session=NULL;
  CVMetalTextureCacheRef cache=NULL;
  CVPixelBufferPoolRef pool=NULL;
@@ -113,7 +115,12 @@ NSString *runLink(NSString *ip,int size,int fps,int rate,int codec,BOOL game,voi
  }
  CHECK(VTCompressionSessionPrepareToEncodeFrames(session));
  NSMutableArray *encs=[NSMutableArray new],*gpus=[NSMutableArray new],*rtts=[NSMutableArray new],*jitter=[NSMutableArray new],*ages=[NSMutableArray new],*decs=[NSMutableArray new];
- int wanted=(int)[NSUserDefaults.standardUserDefaults integerForKey:@"questHz"];
+ int warp=(int)[NSUserDefaults.standardUserDefaults integerForKey:@"reprojectHz"];
+ int lead=(int)[NSUserDefaults.standardUserDefaults integerForKey:@"leadMs"];
+ int confirmedWarp=-1,confirmedLead=0;
+ int wanted=warp?warp:(int)[NSUserDefaults.standardUserDefaults integerForKey:@"questHz"];
+ if(!warp&&fps==120)wanted=120;
+ int backpressure=0;uint64_t lastPTS=0;
  int actual=0,modeMask=0,selected=0,hzStatus=0;
  double hzCheck=0,hzReply=0;
  unsigned oldGame=atomic_load(&gameFrames);
@@ -134,13 +141,14 @@ NSString *runLink(NSString *ip,int size,int fps,int rate,int codec,BOOL game,voi
  uint8_t p[16]={0};put(p,0,0x474c5001);put(p,4,sid);uint64_t t=nowus();put(p,8,t>>32);put(p,12,t);send(fd,p,16,0);pings++;ping=now+.10;
  }
  if(now>=hzCheck){
- uint8_t query[24]={0};put(query,0,0x474c4809);put(query,4,sid);put(query,8,wanted);put(query,12,fps);
+ uint8_t query[24]={0};put(query,0,0x474c4809);put(query,4,sid);put(query,8,wanted);put(query,12,fps);put(query,16,warp?1:0);put(query,20,lead);
  send(fd,query,sizeof query,0);hzCheck=now+.5;
  }
  uint8_t buf[512];ssize_t n;
  for(int k=0;k<128 && (n=recv(fd,buf,sizeof(buf),0))>=16;k++){
  if(get(buf,4)!=sid)continue;
- if(n==24&&get(buf,0)==0x474c4909){
+ if((n==24||n==32)&&get(buf,0)==0x474c4909){
+ confirmedWarp=n==32?(int)get(buf,24):-1;confirmedLead=n==32?(int)get(buf,28):0;
  actual=get(buf,8);modeMask=get(buf,12);selected=get(buf,16);hzStatus=(int32_t)get(buf,20);hzReply=now;continue;
  }
  uint64_t t=((uint64_t)get(buf,8)<<32)|get(buf,12);
@@ -198,12 +206,15 @@ NSString *runLink(NSString *ip,int size,int fps,int rate,int codec,BOOL game,voi
  NSString *result=!fresh?@"нет данных от Quest":hzStatus==-1?@"расширение недоступно":hzStatus==-2?@"режим недоступен":hzStatus==-3?@"запрос отклонён":!selected?@"ожидание фокуса":actual==selected?@"подтверждено":@"ожидание переключения";
  NSString *goal=selected>0?[NSString stringWithFormat:@"%d Гц",selected]:wanted>0?[NSString stringWithFormat:@"%d Гц",wanted]:@"авто";
  report=[NSString stringWithFormat:@"%@ %.0f FPS · Видео %.0f FPS · %@ · %.1f Мбит/с · %.1f мс\nЭкран %@ · запрос %@ · %@\nРежимы %@ · цикл XR %.0f FPS · отправка %.0f FPS\n%@",game?@"Игра":@"Тест",game?engine:recent,live?values[31]:0,display,mbps,live?values[34]:-1,display,goal,result,fresh&&modes.count?[modes componentsJoinedByString:@"/"]:@"—",live?values[32]:0,recent,report];
+ NSString *mode=(!fresh||confirmedWarp<0)?@"Нет подтверждения клиента 0.10":confirmedWarp?@"Поворотная репроекция":@"OpenXR";
+ report=[report stringByAppendingFormat:@"\n%@ · прогноз +%d мс · заменено %u · ожиданий %d",mode,confirmedLead,atomic_load(&superseded),backpressure];
  update(report);
  }
- if(!live||now<next){usleep(1200);continue;}
- if(game){[gate lock];BOOL wait=pending<0;[gate unlock];if(wait){usleep(800);continue;}}
+ if(!live||(!game&&now<next)){usleep(live?350:1200);continue;}
+ if(game){[gate lock];BOOL wait=pending<0;[gate unlock];if(wait){usleep(300);continue;}}
+ if(atomic_load(&inflight)>=2){backpressure++;usleep(500);continue;}
  if(next==0||now-next>1./fps){if(next>0)miss++;next=now;}
- next+=1./fps;float params[31];memcpy(params,values,120);params[30]=now-firstTime;
+ if(game)next=now;next+=1./fps;float params[31];memcpy(params,values,120);params[30]=now-firstTime;
  CVPixelBufferRef b=NULL;CVMetalTextureRef y=NULL,uv=NULL;
  @try{
  NSDictionary *limit=@{(id)kCVPixelBufferPoolAllocationThresholdKey:@10};
@@ -220,7 +231,7 @@ NSString *runLink(NSString *ip,int size,int fps,int rate,int codec,BOOL game,voi
  id<MTLComputeCommandEncoder> enc=[cb computeCommandEncoder];
  [enc setComputePipelineState:pipe];[enc setTexture:CVMetalTextureGetTexture(y) atIndex:0];[enc setTexture:CVMetalTextureGetTexture(uv) atIndex:1];
  if(game){
- id<MTLTexture> a=eyeTexture(0,pending),b=eyeTexture(1,pending);
+ id<MTLTexture> a=queuedEyes[0],b=queuedEyes[1];
  if(!a||!b){[enc endEncoding];fprintf(stderr,"Missing eye textures\n");continue;}
  pts=ready;
  if(!frame)fprintf(stderr,"USB eyes %lu x %lu format %lu\n",(unsigned long)a.width,(unsigned long)a.height,(unsigned long)a.pixelFormat);
@@ -231,38 +242,47 @@ NSString *runLink(NSString *ip,int size,int fps,int rate,int codec,BOOL game,voi
  [enc endEncoding];[cb commit];[cb waitUntilCompleted];
  if(cb.status!=MTLCommandBufferStatusCompleted)return cb.error.localizedDescription?:@"Metal command failed";
  add(gpus,(cb.GPUEndTime-cb.GPUStartTime)*1000);
- }@finally{if(game){pending=-1;[gate signal];[gate unlock];}}
+ }@finally{if(game){pending=-1;queuedEyes[0]=nil;queuedEyes[1]=nil;[gate unlock];}}
+ if(pts<=lastPTS)continue;
+ lastPTS=pts;
  mirrorEye(b);
  double sent=CACurrentMediaTime();int idn=frame++;
  BOOL force=values[37]==5 && now-lastForce>.12;
  if(force)lastForce=now;
  CFDictionaryRef options=force?(__bridge CFDictionaryRef)@{(id)kVTEncodeFrameOptionKey_ForceKeyFrame:@YES}:NULL;
+ atomic_fetch_add(&inflight,1);
  CHECK(VTCompressionSessionEncodeFrameWithOutputHandler(session,b,CMTimeMake(idn,fps),CMTimeMake(1,fps),options,NULL,^(OSStatus status,VTEncodeInfoFlags flags,CMSampleBufferRef sample){
  @autoreleasepool{
  double ms=(CACurrentMediaTime()-sent)*1000;BOOL key=NO;
  NSData *data=status||!sample?nil:annex(sample,codec,&key);
- @synchronized(encs){
- if(!data.length){encErrors++;return;}
- add(encs,ms);
+ if(!data.length){@synchronized(encs){encErrors++;}atomic_fetch_sub(&inflight,1);return;}
+ @synchronized(encs){add(encs,ms);}
+ dispatch_async(sender,^{@autoreleasepool{
+ int failed=0,delivered=0;long long payload=0;
  uint8_t packet[1232];int count=(int)((data.length+1199)/1200);
- if(count>1700){sendErrors++;return;}
  put(packet,0,0x474c5601);put(packet,4,sid);put(packet,8,idn);put(packet,16,pts>>32);put(packet,20,pts);put(packet,24,size);put(packet,28,codec|extraFlags|(key?256:0));
- for(int j=0;j<count&&!stopped;j++){
+ if(count>1700)failed++;
+ else for(int j=0;j<count&&!stopped;j++){
  put(packet,12,(j<<16)|count);
  int len=(int)MIN(1200,data.length-j*1200);
  memcpy(packet+32,(uint8_t*)data.bytes+j*1200,len);
- if(send(fd,packet,32+len,0)<0){usleep(300);if(send(fd,packet,32+len,0)<0)sendErrors++;}
- packets++;bytes+=len;
- if(rate<=100 && (j&15)==15)usleep(240);else if(rate>100 && (j&31)==31)usleep(rate>250?100:180);
+ if(send(fd,packet,32+len,0)<0){usleep(150);if(send(fd,packet,32+len,0)<0){failed++;break;}}
+ delivered++;payload+=len;
+ // Yield between bursts without holding the pose or stats locks.
+ if((j&31)==31&&j+1<count)usleep(100);
  }
- sentFrames++;
+ @synchronized(encs){
+ packets+=delivered;bytes+=payload;sendErrors+=failed;
+ if(delivered==count)sentFrames++;
  }
+ atomic_fetch_sub(&inflight,1);
+ }});
  }
  }));
  }@finally{if(y)CFRelease(y);if(uv)CFRelease(uv);if(b)CFRelease(b);}
  }
  VTCompressionSessionCompleteFrames(session,kCMTimeInvalid);
  return [@"STOP · " stringByAppendingString:report];
- }@finally{if(session){VTCompressionSessionInvalidate(session);CFRelease(session);}if(cache)CFRelease(cache);if(pool)CFRelease(pool);}
+ }@finally{if(session){VTCompressionSessionCompleteFrames(session,kCMTimeInvalid);VTCompressionSessionInvalidate(session);dispatch_sync(sender,^{});CFRelease(session);}if(cache)CFRelease(cache);if(pool)CFRelease(pool);}
  }@finally{close(fd);}
 }

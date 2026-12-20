@@ -7,7 +7,7 @@
 
 GloveLink runs the game on an iPad. A Quest 3 sends head and controller poses over USB Ethernet and receives stereo video in return. The iPad can show a live view from the left eye. A Mac prepares the build and can stay disconnected during play.
 
-**0.9 · Experimental.** The opening balcony, locomotion, Touch controls and spectator view worked on an M5 iPad Pro with 12 GB of memory and a Quest 3 in 0.6.2. The 0.9 refresh-rate logic passed software tests. Physical display switching, sustained 90 FPS and a full playthrough remain unverified.
+**0.10 · Experimental.** The opening balcony, locomotion, Touch controls and spectator view worked on an M5 iPad Pro with 12 GB of memory and a Quest 3 in 0.6.2. The 0.9 refresh-rate logic passed software tests. Physical display switching, sustained 90 or 120 FPS and a full playthrough remain unverified.
 
 ## First session
 

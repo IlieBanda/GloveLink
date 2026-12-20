@@ -60,15 +60,25 @@ void klvr_plat_frame_closed(void){}
 int klvr_plat_mem_free_mb(void){return (int)(os_proc_available_memory()>>20);}
 static int g_next_stage;
 int klvr_plat_stage_count(void){return 3;}
-static atomic_uint gameFrames;
+static atomic_uint gameFrames, superseded;
+static id<MTLTexture> eyeTexture(int e,int stage);
+static id<MTLTexture> queuedEyes[2];
+static void discardPending(void){
+ if(pending>=0)atomic_fetch_add(&superseded,1);
+ pending=-1;queuedEyes[0]=nil;queuedEyes[1]=nil;
+}
 void klvr_plat_end_stage(int stage,const klvr_pose *head,const float tan[2][4]){
  atomic_fetch_add(&gameFrames,1);
  kl_vulkan_frame_done(stage);
  @autoreleasepool{
- [gate lock];pending=stage;ready=latched;
- NSDate *until=[NSDate dateWithTimeIntervalSinceNow:.12];
- while(pending>=0&&[gate waitUntilDate:until]){}
- pending=-1;[gate unlock];}
+ // The producer publishes one complete stereo pair. Never queue older stages.
+ id<MTLTexture> left=eyeTexture(0,stage),right=eyeTexture(1,stage);
+ [gate lock];
+ if(left&&right){
+ discardPending();queuedEyes[0]=left;queuedEyes[1]=right;
+ pending=stage;ready=latched;
+ }
+ [gate unlock];}
 }
 static id<MTLTexture> eyeTexture(int e,int stage){
  int slice=0;
@@ -84,6 +94,8 @@ void klvr_plat_async_frames(void) {
 int klvr_plat_begin_stage(void) {
     int s = g_next_stage;
     g_next_stage = (g_next_stage + 1) % klvr_plat_stage_count();
+    // A stage may only be reused after the consumer's GPU read has finished.
+    [gate lock];if(pending==s)discardPending();[gate unlock];
     return s;
 }
 

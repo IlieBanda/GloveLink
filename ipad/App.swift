@@ -104,7 +104,7 @@ struct Library: View {
           case .usb: USBPanel()
           case .about:
             List {
-              Text("GloveLink · 0.9")
+              Text("GloveLink · 0.10")
               Link("Glovebox", destination: URL(string: "https://github.com/glovebox-vr/glovebox")!)
               Link("Klepton · Max Thomas", destination: URL(string: "https://github.com/shinyquagsire23/Klepton")!)
               NavigationLink("Лицензии") {
@@ -118,7 +118,7 @@ struct Library: View {
                 Text("Сборка Alyx " + String(installed.buildID))
               }
               Text(
-                "Экспериментальный запуск Source 2 через USB. Для управления установи GloveLink 0.9 на Quest."
+                "Экспериментальный запуск Source 2 через USB. Для управления установи GloveLink 0.10 на Quest."
               )
               Text(
                 "Файлы → На моём iPad → GloveLink → alyx → assets. Перед ручной заменой файлов приостанови загрузку и закрой игру. Устанавливай обновления поверх приложения с тем же идентификатором и командой подписи. Удаление приложения удалит файлы."

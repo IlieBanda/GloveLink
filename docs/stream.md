@@ -29,3 +29,27 @@ Auto prefers a matching refresh rate, then double the stream rate, then the near
 | Freezes on snap turns | Enable adaptive bitrate. Check incomplete frames and UDP errors. The USB test measures transport without decoding. |
 | Colors differ from the mirror | Compare sRGB and the legacy 0.5 mode in the same scene. |
 | Game exits | Open the Alyx launch log. Fully restart the app after a library probe or game session before trying again. |
+
+## 0.10 · Head rotation tests
+
+Use matching 0.10 clients. Compare these modes at the same resolution, bitrate and codec. Start at 1280 per eye and 80 Mbps HEVC. Check the acknowledged display rate before judging smoothness.
+
+| Mode | Video target | Requested display | Rotation |
+|---|---:|---:|---|
+| OpenXR | User selection up to 120 FPS | Auto or manual, 120 Hz at 120 FPS | Runtime compositor |
+| 45 → 90 | 45 FPS | 90 Hz | Late eye rotation on Quest |
+| 60 → 120 | 60 FPS | 120 Hz | Late eye rotation on Quest |
+
+The extra pass samples the decoded image at the relative orientation between its source pose and a late OpenXR view for the predicted display time. The projection layer uses the corrected orientation so the runtime can handle the remaining motion. Each eye samples its own half of the stereo frame. Missing edge pixels fade to black. There is no depth, optical flow, translation correction or interpolation of moving objects. A snap turn commanded by a stick needs a new game frame.
+
+Start with zero additional prediction. Compare +10 ms and +20 ms with slow head turns and abrupt stops. Reduce it if the image overshoots. The headset can reject a future locate request and fall back to normal tracking. The protocol acknowledges the configured lead. Acknowledgment alone does not measure pose accuracy.
+
+Compare 30 seconds in the same scene. Save the report after each run. Record pose-to-texture p50/p95, decode p95, fresh video FPS, display Hz, superseded pairs and packet loss. Pose-to-texture excludes the local warp and scanout. Compare perceived rotational stability separately.
+
+### Implementation references
+
+- [ALVR a9abb6c](https://github.com/alvr-org/ALVR/blob/a9abb6c/alvr/client_openxr/src/stream.rs) separates render and display views and bounds decoder waiting.
+- [WiVRn 06ff289](https://github.com/WiVRn/WiVRn/blob/06ff289/client/scenes/stream.cpp) associates poses and display feedback with decoded frames. Its [tracking loop](https://github.com/WiVRn/WiVRn/blob/06ff289/client/scenes/stream_tracking.cpp) samples predicted poses.
+- [Glovebox 521e6a6](https://github.com/glovebox-vr/glovebox/blob/521e6a6/klepton/visionos/Sources/KleptonCompositor.swift) separates application reprojection from final system correction on visionOS.
+
+GloveLink keeps its own USB protocol and OpenGL ES client. Neither ALVR nor WiVRn is a build dependency.

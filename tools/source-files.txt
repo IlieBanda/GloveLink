@@ -76,6 +76,7 @@ licenses/zstd.txt
 quest/AndroidManifest.xml
 quest/Main.java
 quest/Rate.h
+quest/Warp.h
 quest/apk.sh
 quest/link.c
 quest/rateTest.c
