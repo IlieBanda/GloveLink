@@ -12,7 +12,7 @@
 #include "Remote.inc"
 #include "Mirror.inc"
 static atomic_bool stopped;
-void resetLink(void){stopped=false;}
+void resetLink(void){pausedLink=false;stopped=false;}
 void stopLink(void){stopped=true;}
 static void put(uint8_t *b,int i,uint32_t v){v=htonl(v);memcpy(b+i,&v,4);}
 static uint32_t get(uint8_t *b,int i){uint32_t v;memcpy(&v,b+i,4);return ntohl(v);}
@@ -49,7 +49,7 @@ static NSData *annex(CMSampleBufferRef s,int codec,BOOL *key){
 }
 #define CHECK(x) do { OSStatus e=(x);if(e)return [NSString stringWithFormat:@"Ошибка %d · %s", (int)e,#x]; }while(0)
 #include "Speed.inc"
-NSString *runLink(NSString *ip,int size,int fps,int rate,int codec,BOOL game,void (^update)(NSString *)){
+static NSString *streamLink(NSString *ip,int size,int fps,int rate,int codec,BOOL game,void (^update)(NSString *)){
  struct sockaddr_in dst={.sin_family=AF_INET,.sin_port=htons(48480)};
  if(inet_pton(AF_INET,ip.UTF8String,&dst.sin_addr)!=1)return @"Нужен IPv4 шлема";
  int fd=socket(AF_INET,SOCK_DGRAM,0);
@@ -131,8 +131,9 @@ NSString *runLink(NSString *ip,int size,int fps,int rate,int codec,BOOL game,voi
  int current=rate,prevErrors=0,stable=0,prevMissing=0;long long prevBytes=0;
  double mbps=0,lastRate=0;BOOL requestSeen=NO;
  double ping=0,last=0,next=0,seen=0,firstTime=0,prevRTT=-1;
- if(started)return @"Перезапусти приложение после запуска движка";
- if(game){gate=[NSCondition new];width=size;hz=fps;}
+ if(game&&ended)return @"Source 2 завершился. Открой приложение заново.";
+ if(game&&started)hz=fps;
+ if(game&&!started){gate=[NSCondition new];width=size;hz=fps;}
  float values[58]={0};BOOL touch=NO;uint64_t stamp=0;int frame=0,miss=0,pings=0,replies=0;
  NSString *report=@"Ожидание Quest";double sampleAt=0;
  while(!stopped)@autoreleasepool{
@@ -165,13 +166,16 @@ NSString *runLink(NSString *ip,int size,int fps,int rate,int codec,BOOL game,voi
  if(!valid)continue;
  [gate lock];memcpy(input,values,sizeof input);latest=stamp;received=CACurrentMediaTime();
  if(!started){if(!claimEngine()){[gate unlock];return @"Перезапусти приложение после проверки Source 2";}started=YES;memcpy(pose,input,sizeof pose);latched=stamp;
- NSThread *thread=[[NSThread alloc]initWithBlock:^{@autoreleasepool{bootEngine(size,fps);}}];
+ NSThread *thread=[[NSThread alloc]initWithBlock:^{@autoreleasepool{bootEngine(size,fps);ended=true;}}];
  thread.stackSize=16*1024*1024;[thread start];}
- [gate unlock];}
+ [gate unlock];
+ if(!pausedLink&&!stopped)parkSession(NO);}
  if(values[39]>sampleAt){add(decs,values[34]);add(ages,values[35]);sampleAt=values[39];}
  }}
  if(values[37]==5)requestSeen=YES;
  BOOL live=seen&&now-seen<.75;
+ if(game&&ended)return @"Source 2 завершился. Проверь журнал запуска.";
+ if(game&&started&&(pausedLink||now-received>.75))parkSession(YES);
  if(now-last>.5){
  last=now;double dt=firstTime?MAX(.001,now-firstTime):1;
  @synchronized(encs){
@@ -210,7 +214,7 @@ NSString *runLink(NSString *ip,int size,int fps,int rate,int codec,BOOL game,voi
  report=[report stringByAppendingFormat:@"\n%@ · прогноз +%d мс · заменено %u · ожиданий %d",mode,confirmedLead,atomic_load(&superseded),backpressure];
  update(report);
  }
- if(!live||(!game&&now<next)){usleep(live?350:1200);continue;}
+ if((game&&parked)||!live||(!game&&now<next)){usleep(live?350:1200);continue;}
  if(game){[gate lock];BOOL wait=pending<0;[gate unlock];if(wait){usleep(300);continue;}}
  if(atomic_load(&inflight)>=2){backpressure++;usleep(500);continue;}
  if(next==0||now-next>1./fps){if(next>0)miss++;next=now;}
@@ -284,5 +288,11 @@ NSString *runLink(NSString *ip,int size,int fps,int rate,int codec,BOOL game,voi
  VTCompressionSessionCompleteFrames(session,kCMTimeInvalid);
  return [@"STOP · " stringByAppendingString:report];
  }@finally{if(session){VTCompressionSessionCompleteFrames(session,kCMTimeInvalid);VTCompressionSessionInvalidate(session);dispatch_sync(sender,^{});CFRelease(session);}if(cache)CFRelease(cache);if(pool)CFRelease(pool);}
- }@finally{close(fd);}
+ }@finally{if(game)parkSession(YES);close(fd);}
+}
+
+NSString *runLink(NSString *ip,int size,int fps,int rate,int codec,BOOL game,void (^update)(NSString *)){
+ if(atomic_exchange(&linkRunning,true))return @"Предыдущий сеанс ещё закрывается";
+ @try{return streamLink(ip,size,fps,rate,codec,game,update);}
+ @finally{linkRunning=false;}
 }

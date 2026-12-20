@@ -28,6 +28,8 @@ struct USBPanel: View {
   }
   @AppStorage("streamCodec") var codec = 1
   @State var busy = false
+  @State var paused = false
+  @State var existing = hasAlyxSession()
   @State var status = "Соедини Quest и iPad кабелем USB-C. Дождись появления Ethernet."
   @State var report = UserDefaults.standard.string(forKey: "last") ?? ""
   @Environment(\.scenePhase) var phase
@@ -46,7 +48,7 @@ struct USBPanel: View {
           Image(systemName: "vision.pro").foregroundStyle(mint)
           Text("GloveLink").bold()
           Spacer()
-          Text(game ? "ALYX  /  0.10" : "USB  /  0.10").font(.caption.monospaced())
+          Text(game ? "ALYX  /  0.10.1" : "USB  /  0.10.1").font(.caption.monospaced())
         }.font(.largeTitle)
         HStack {
           Toggle("Зеркало", isOn: $mirror)
@@ -71,13 +73,17 @@ struct USBPanel: View {
         VStack(alignment: .leading, spacing: 12) {
           Text("Quest 3   /   USB-C").foregroundStyle(mint)
           if game {
+            if existing {
+              Text("Alyx в памяти. Разрешение стрима можно менять. Для смены стартовой карты перезапусти приложение.")
+            } else {
             Picker("Запуск", selection: $intro) {
               Text("Обычный запуск").tag(false)
               Text("Первая карта").tag(true)
             }.pickerStyle(.segmented)
             Text(
-              "Экспериментальный запуск Source 2 после получения позы Quest. Возможен вылет. Для повторного запуска полностью закрой приложение."
+              "Экспериментальный запуск Source 2 после получения позы Quest. Пауза сохраняет связь. Остановка отключает Quest и оставляет игру на паузе."
             ).foregroundStyle(.orange)
+            }
           }
           Picker("Кодек", selection: $codec) {
             Text("HEVC").tag(1)
@@ -173,7 +179,13 @@ struct USBPanel: View {
         }.padding(16).background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 20))
           .disabled(busy)
         HStack {
-          Button(busy ? "Остановить" : (game ? "Запустить Alyx" : "Подключить")) {
+          if game && busy && !testing {
+            Button(paused ? "Продолжить" : "Пауза") {
+              paused.toggle()
+              pauseLink(paused)
+            }.buttonStyle(.bordered)
+          }
+          Button(busy ? "Остановить" : (game ? (existing ? "Продолжить Alyx" : "Запустить Alyx") : "Подключить")) {
             if busy { stopLink() } else { start() }
           }.buttonStyle(.borderedProminent).tint(busy ? .orange : mint).foregroundStyle(.black)
           Spacer()
@@ -183,7 +195,7 @@ struct USBPanel: View {
               mint)
           }
         }
-        Text(status).font(.system(.body, design: .monospaced)).lineSpacing(5).textSelection(
+        Text(paused ? "Пауза · связь с Quest сохраняется" : status).font(.system(.body, design: .monospaced)).lineSpacing(5).textSelection(
           .enabled
         ).frame(maxWidth: .infinity, alignment: .leading).padding(20).background(
           .white.opacity(0.06), in: RoundedRectangle(cornerRadius: 20))
@@ -193,7 +205,7 @@ struct USBPanel: View {
       }.frame(maxWidth: 720).padding(28).frame(maxWidth: .infinity)
     }.background(Color(red: 0.075, green: 0.075, blue: 0.085).ignoresSafeArea()).fullScreenCover(
       isPresented: $full
-    ) { Spectator(meter: meter) }.onDisappear { if !full { stopLink() } }.onChange(of: phase) {
+    ) { Spectator(meter: meter) }.onAppear { existing = hasAlyxSession() }.onDisappear { if !full { stopLink() } }.onChange(of: phase) {
       _, v in if v == .background { stopLink() }
     }
   }
@@ -229,15 +241,17 @@ struct USBPanel: View {
       let text = runLink(host, w, f, r, c, game) { s in
         DispatchQueue.main.async {
           status = s
-          report = "GloveLink 0.10 · \(Date())\n" + s
+          report = "GloveLink 0.10.1 · \(Date())\n" + s
         }
       }
       DispatchQueue.main.async {
         testing = false
         full = false
         busy = false
-        status = text
-        report = "GloveLink 0.10 · \(Date())\n" + text
+        paused = false
+        existing = hasAlyxSession()
+        status = game && existing && text.hasPrefix("STOP") ? "Стрим остановлен · Alyx на паузе" : text
+        report = "GloveLink 0.10.1 · \(Date())\n" + text
         UserDefaults.standard.set(report, forKey: "last")
         UIApplication.shared.isIdleTimerDisabled = false
       }

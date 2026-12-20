@@ -9,7 +9,7 @@ cp Info.plist Icon*.png scene.txt eyes.txt "$app/"
 python3 ../tools/notices.py > "$app/ThirdPartyNotices.txt"
 bash vr.sh
 bash build.sh
-archive=../local-only/GloveLink-iPad-0.10-unsigned.ipa
+archive=../local-only/GloveLink-iPad-0.10.1-unsigned.ipa
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp -R "$app" "$tmp/GloveLink.app"

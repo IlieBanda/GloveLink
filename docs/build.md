@@ -39,7 +39,7 @@ The IPA build requires a prepared local runtime. A fresh clone alone cannot prod
 bash build.sh ipad
 ```
 
-The script verifies a temporary signed copy. The output `local-only/GloveLink-iPad-0.10-unsigned.ipa` still needs your signature. Keep the package private alongside your game files.
+The script verifies a temporary signed copy. The output `local-only/GloveLink-iPad-0.10.1-unsigned.ipa` still needs your signature. Keep the package private alongside your game files.
 
 ## Source releases
 

@@ -112,3 +112,26 @@ void bootEngine(int w,int hz){
  int rc=kl_alyx_run(game.fileSystemRepresentation,[res stringByAppendingPathComponent:@"sysroot"].fileSystemRepresentation,n,args);
  fprintf(stderr,"hlvr returned %d\n",rc);
 }
+
+// SDL2 playback IDs are local to the bundled compatibility library.
+// Restore only devices that were playing when we parked the VR loop.
+#include <dlfcn.h>
+void parkAlyxAudio(BOOL mute){
+ static unsigned paused;
+ static void *handle;
+ if(!mute&&!paused)return;
+ if(!handle){
+ NSString *path=[NSBundle.mainBundle.privateFrameworksPath stringByAppendingPathComponent:@"SDL2.framework/SDL2"];
+ handle=dlopen(path.fileSystemRepresentation,RTLD_NOLOAD|RTLD_NOW);
+ if(!handle)return;
+ }
+ int (*status)(unsigned)=dlsym(handle,"SDL_GetAudioDeviceStatus");
+ void (*pauseDevice)(unsigned,int)=dlsym(handle,"SDL_PauseAudioDevice");
+ if(!status||!pauseDevice)return;
+ for(unsigned i=1;i<32;i++){
+ unsigned bit=1u<<i;
+ if(mute&&status(i)==1){pauseDevice(i,1);paused|=bit;}
+ if(!mute&&(paused&bit)&&status(i)==2)pauseDevice(i,0);
+ }
+ if(!mute)paused=0;
+}

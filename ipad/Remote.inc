@@ -4,18 +4,26 @@ extern void *kl_glfb_eye_mtl_texture(int,int,int*);
 extern BOOL claimEngine(void);
 extern void bootEngine(int,int);
 static NSCondition *gate;
-static int hz,width,pending=-1;
+static atomic_int hz;
+static int width,pending=-1;
+static atomic_bool pausedLink,started,ended,linkRunning;
+static BOOL parked;
+extern void parkAlyxAudio(BOOL);
+BOOL hasAlyxSession(void){return started&&!ended;}
+void pauseLink(BOOL pause){pausedLink=pause;}
 static uint64_t latest,latched,ready;
 static float pose[58],input[58];
-static BOOL started;
+
 static double received;
 double klvr_plat_now(void){return CACurrentMediaTime();}
 double klvr_plat_wait_frame(void){
  static double deadline;
  double dt=deadline-CACurrentMediaTime();
  if(dt>0)usleep((unsigned)(dt*1e6));
+ [gate lock];
+ while(parked)[gate wait];
  deadline=CACurrentMediaTime()+1./hz;
- [gate lock];memcpy(pose,input,sizeof pose);latched=latest;[gate unlock];
+ memcpy(pose,input,sizeof pose);latched=latest;[gate unlock];
  return deadline;
 }
 void klvr_plat_display(klvr_display *o){
@@ -67,6 +75,17 @@ static void discardPending(void){
  if(pending>=0)atomic_fetch_add(&superseded,1);
  pending=-1;queuedEyes[0]=nil;queuedEyes[1]=nil;
 }
+// Only the link worker changes this state. No SDL calls under the frame lock.
+static void parkSession(BOOL park){
+ if(!hasAlyxSession()||parked==park)return;
+ [gate lock];
+ parked=park;
+ discardPending();
+ if(park)received=0;
+ else [gate broadcast];
+ [gate unlock];
+ parkAlyxAudio(park);
+}
 void klvr_plat_end_stage(int stage,const klvr_pose *head,const float tan[2][4]){
  atomic_fetch_add(&gameFrames,1);
  kl_vulkan_frame_done(stage);
@@ -74,7 +93,7 @@ void klvr_plat_end_stage(int stage,const klvr_pose *head,const float tan[2][4]){
  // The producer publishes one complete stereo pair. Never queue older stages.
  id<MTLTexture> left=eyeTexture(0,stage),right=eyeTexture(1,stage);
  [gate lock];
- if(left&&right){
+ if(!parked&&left&&right){
  discardPending();queuedEyes[0]=left;queuedEyes[1]=right;
  pending=stage;ready=latched;
  }

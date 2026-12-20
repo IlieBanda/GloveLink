@@ -104,7 +104,7 @@ struct Library: View {
           case .usb: USBPanel()
           case .about:
             List {
-              Text("GloveLink · 0.10")
+              Text("GloveLink · 0.10.1")
               Link("Glovebox", destination: URL(string: "https://github.com/glovebox-vr/glovebox")!)
               Link("Klepton · Max Thomas", destination: URL(string: "https://github.com/shinyquagsire23/Klepton")!)
               NavigationLink("Лицензии") {
