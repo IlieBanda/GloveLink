@@ -2,6 +2,7 @@
 
 | Version | Changes |
 |---|---|
+| **0.10.2** | Quest only. English headset UI, decoder surface polling on each XR tick and counters for repeated frames and unmatched timestamps. |
 | **0.10.1** | iPad VR pause, automatic parking on tracking loss and reconnect to the resident engine with Quest 0.10. |
 | **0.10** | Experimental 120 FPS input, 45→90 and 60→120 rotational reprojection, tracking lead, bounded video submission and a serial UDP sender. |
 | **0.9** | Manual 72, 80, 90 and 120 Hz modes, automatic selection and OpenXR confirmation. Separate game and video frame counters. |

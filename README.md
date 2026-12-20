@@ -7,7 +7,11 @@
 
 GloveLink runs the game on an iPad. A Quest 3 sends head and controller poses over USB Ethernet and receives stereo video in return. The iPad can show a live view from the left eye. A Mac prepares the build and can stay disconnected during play.
 
-**0.10 · Experimental.** The opening balcony, locomotion, Touch controls and spectator view worked on an M5 iPad Pro with 12 GB of memory and a Quest 3 in 0.6.2. The 0.9 refresh-rate logic passed software tests. Physical display switching, sustained 90 or 120 FPS and a full playthrough remain unverified.
+**Experimental · Quest 0.10.2 / iPad 0.10.1**
+
+The Quest interface is in English. The iPad interface is in Russian. Both builds use the 0.10 USB protocol.
+
+The opening balcony, locomotion, Touch controls and spectator view have run on an M5 iPad Pro with 12 GB of memory and a Quest 3. A separate local Mac prototype confirmed 120 Hz on the headset. Game and video rates vary independently. Head turns can still feel delayed. See [stream diagnostics](docs/stream.md#reading-the-overlay) for measurements and known limitations.
 
 ## First session
 

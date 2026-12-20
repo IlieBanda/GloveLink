@@ -16,7 +16,7 @@ archive=$PWD/base.apk
 zip -q base.apk classes.dex lib/arm64-v8a/liblink.so lib/arm64-v8a/libopenxr_loader.so
 android-15/zipalign -f 4 base.apk aligned.apk
 if [ ! -f debug.jks ]; then keytool -genkeypair -keystore debug.jks -storepass android -keypass android -alias debug -dname "CN=GloveLink Local Debug" -keyalg RSA -keysize 2048 -validity 3650; fi
-out=../dist/GloveLink-Quest-USB-0.10.apk
+out=../dist/GloveLink-Quest-USB-0.10.2.apk
 android-15/apksigner sign --ks debug.jks --ks-pass pass:android --v4-signing-enabled false --out "$out" aligned.apk
 android-15/apksigner verify --verbose "$out"
 android-15/aapt2 dump badging "$out" |head -16

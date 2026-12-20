@@ -23,7 +23,7 @@ Install a JDK, zip and Android Platform Tools. Reuse the original `quest/debug.j
 
 ```sh
 bash build.sh quest
-adb -d install -r dist/GloveLink-Quest-USB-0.10.apk
+adb -d install -r dist/GloveLink-Quest-USB-0.10.2.apk
 ```
 
 ## iPad

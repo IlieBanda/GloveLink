@@ -21,6 +21,20 @@ Start with **Balanced**. Repeat the same route with a smooth head turn and a sna
 
 Auto prefers a matching refresh rate, then double the stream rate, then the nearest higher supported rate. If all available rates are lower, it picks the highest. The report flags unsupported manual choices.
 
+### Head motion and frame delivery
+
+Quest 0.10.2 checks the decoder surface on every XR tick. Only a new texture timestamp with a matching pose counts toward video FPS. Compare the counters over the same interval with the headset awake.
+
+```sh
+adb -d logcat -s GLINK:I
+```
+
+- **USB RX** counts complete frames per second before decoding. **TEXTURE** counts fresh frames per second after decoding.
+- **repeatsTotal** counts live XR ticks that reused the last frame. A 60 FPS stream on a 120 Hz display normally repeats each frame once.
+- **unmatchedTotal** counts new texture timestamps missing from pose history. Check this first if the image disappears on a turn.
+
+A local Mac test with Quest 0.10 reached 120 Hz while delivering 36 fresh textures per second in one interval. Median pose-to-texture time was 58 ms and p95 was 67 ms. These measurements predate the 0.10.2 change. Its effect on perceived lag still needs a headset test.
+
 ## Troubleshooting
 
 | Symptom | Check |
@@ -32,7 +46,7 @@ Auto prefers a matching refresh rate, then double the stream rate, then the near
 
 ## 0.10 · Head rotation tests
 
-Use matching 0.10 clients. Compare these modes at the same resolution, bitrate and codec. Start at 1280 per eye and 80 Mbps HEVC. Check the acknowledged display rate before judging smoothness.
+Use Quest 0.10.2 with iPad 0.10.1. Compare these modes at the same resolution, bitrate and codec. Start at 1280 per eye and 80 Mbps HEVC. Check the acknowledged display rate before judging smoothness.
 
 | Mode | Video target | Requested display | Rotation |
 |---|---:|---:|---|

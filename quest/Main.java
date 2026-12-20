@@ -8,7 +8,7 @@ import android.opengl.*;
 import android.util.Log;
 import java.util.*;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.*;
+
 import java.net.*;
 import java.nio.*;
 public class Main extends Activity {
@@ -16,10 +16,11 @@ public class Main extends Activity {
  native void loop();
  volatile boolean done=false;
  boolean quitting(){return done;}
- volatile String state="Waiting for iPad",ip="USB ?";
+ volatile String state="Waiting for host",ip="USB ?";
  volatile Surface surface;
  SurfaceTexture texture;
- AtomicBoolean fresh=new AtomicBoolean();
+ long latchedNs;
+ volatile int repeats,unmatched;
  volatile float[] pose;
  volatile long time;
  volatile boolean warp;
@@ -39,20 +40,24 @@ public class Main extends Activity {
  protected void onDestroy(){done=true;super.onDestroy();}
  static long us(){return System.nanoTime()/1000;}
  void init(int id){
- texture=new SurfaceTexture(id);texture.setOnFrameAvailableListener(s->fresh.set(true));surface=new Surface(texture);
+ texture=new SurfaceTexture(id);surface=new Surface(texture);
  bmp=Bitmap.createBitmap(1024,176,Bitmap.Config.ARGB_8888);canvas=new Canvas(bmp);paint=new Paint(3);paint.setTypeface(Typeface.MONOSPACE);paint.setTextSize(34);
  }
  float[] tick(float[] p,int hud){
  ticks++;long now=us();history.put(now,p);pose=p;time=now;
  if(history.size()>260)history.keySet().removeIf(t->t<now-1800000);
- if(fresh.getAndSet(false)){
+ // Latch on the XR thread without waiting for a main-looper callback.
  texture.updateTexImage();texture.getTransformMatrix(transform);
- long pts=texture.getTimestamp()/1000;
+ long stampNs=texture.getTimestamp();
+ if(stampNs>0 && stampNs!=latchedNs){
+ latchedNs=stampNs;
+ long pts=stampNs/1000;
  float[] prev=history.get(pts);
- if(prev==null)shownPose=null;
+ if(prev==null){shownPose=null;unmatched++;}
  if(prev!=null){shownPose=prev;age=(us()-pts)/1000f;displayStamp=now;shown++;}
  }
  boolean live=shownPose!=null&&now-displayStamp<450000;
+ if(live&&displayStamp!=now)repeats++;
  if(now-lastHUD>200000){
  lastHUD=now;
  canvas.drawColor(0xff17191e);
@@ -64,11 +69,11 @@ public class Main extends Activity {
  paint.setColor(Color.WHITE);paint.setTextSize(35);
  boolean connected=ip!=null&&ip.contains("169.");
  String headline=live?String.format(Locale.US,"%.0f FPS     %s     %.1f ms",viewFPS,p[48]>0?Math.round(p[48])+" Hz":"— Hz",age):
- (needKey&&feed>0?"Восстановление видео":"Connected".equals(state)?"iPad подключён":connected?"Ожидание iPad":"Подключите USB-C");
+ (needKey&&feed>0?"Recovering video":"Connected".equals(state)?"Host connected":connected?"Waiting for host":"Connect a USB-C cable");
  canvas.drawText(headline,40,103,paint);
  paint.setTypeface(Typeface.DEFAULT);paint.setTextSize(25);paint.setColor(0xffced1d9);
- canvas.drawText(live?String.format(Locale.US,"Декодирование %.1f мс     Потери %.2f %%",decode,loss):
- "Connected".equals(state)?"Ожидаем первый кадр. Оставьте GloveLink открытым на iPad.":connected?"Откройте GloveLink на iPad и запустите сеанс.":"Проверьте кабель и подключение Ethernet.",40,148,paint);
+ canvas.drawText(live?String.format(Locale.US,"Decode %.1f ms     Packet loss %.2f%%",decode,loss):
+ "Connected".equals(state)?"Waiting for video. Keep GloveLink open on the host.":connected?"Start a session in GloveLink on your iPad or Mac.":"Check the USB cable and Ethernet connection.",40,148,paint);
  GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,hud);GLUtils.texImage2D(GLES30.GL_TEXTURE_2D,0,bmp,0);
  }
  float[] data=new float[43];data[42]=leadMs;data[41]=warp?1:0;data[39]=wantedHz;data[40]=streamFPS;System.arraycopy(transform,0,data,0,16);
@@ -153,9 +158,9 @@ public class Main extends Activity {
  float dt=(now-interval)/1e6f;interval=now;
  recvFPS=(feed-oldFeed)/dt;oldFeed=feed;viewFPS=(shown-oldShown)/dt;oldShown=shown;xrFPS=(ticks-oldTicks)/dt;oldTicks=ticks;
  if(cm.getLinkProperties(net)==null)return;
- if(peer!=null)Log.i("GLINK","USB RX "+recvFPS+" TEXTURE "+viewFPS+" age "+age);
+ if(peer!=null)Log.i("GLINK","USB RX "+recvFPS+" TEXTURE "+viewFPS+" age "+age+" repeatsTotal "+repeats+" unmatchedTotal "+unmatched);
  }
- if(peer!=null&&now-ping>2000000){peer=null;state="Waiting for iPad";clear();}
+ if(peer!=null&&now-ping>2000000){peer=null;state="Waiting for host";clear();}
  long t=time;
  if(peer!=null&&t>prev&&pose!=null){
  prev=t;boolean extended=(session>>>24)==0x51;ByteBuffer out=ByteBuffer.allocate(extended?248:176);out.putInt(0x474c5401).putInt(session).putLong(t);
